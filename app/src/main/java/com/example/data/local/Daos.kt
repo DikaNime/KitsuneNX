@@ -16,6 +16,12 @@ interface GameDao {
     @Query("SELECT * FROM games WHERE id = :id")
     suspend fun getGameById(id: Long): GameEntity?
 
+    @Query("SELECT * FROM games WHERE fileUri = :uri LIMIT 1")
+    suspend fun getGameByFileUri(uri: String): GameEntity?
+
+    @Query("SELECT * FROM games")
+    suspend fun getAllGamesSnapshot(): List<GameEntity>
+
     @Query("SELECT COUNT(*) FROM games")
     suspend fun countGames(): Int
 

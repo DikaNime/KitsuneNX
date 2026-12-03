@@ -6,10 +6,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.ControllerSettings
 import com.example.data.local.EmulatorSettingsStore
+import com.example.data.local.FirmwareStatus
 import com.example.data.local.GameEntity
 import com.example.data.local.GpuDriverEntity
 import com.example.data.local.KitsuneDatabase
 import com.example.data.local.KitsuneRepository
+import com.example.data.local.ProdKeysStatus
+import com.example.data.local.RomInspectionResult
 import com.example.data.local.TouchLayoutEntity
 import com.example.data.model.AntiAliasingMode
 import com.example.data.model.AspectRatioMode
@@ -55,6 +58,18 @@ class KitsuneViewModel(application: Application) : AndroidViewModel(application)
     private val _activeSessionGame = MutableStateFlow<GameEntity?>(null)
     val activeSessionGame: StateFlow<GameEntity?> = _activeSessionGame.asStateFlow()
 
+    private val _sessionRomInspection = MutableStateFlow<RomInspectionResult?>(null)
+    val sessionRomInspection: StateFlow<RomInspectionResult?> = _sessionRomInspection.asStateFlow()
+
+    private val _pendingPreflightGame = MutableStateFlow<GameEntity?>(null)
+    val pendingPreflightGame: StateFlow<GameEntity?> = _pendingPreflightGame.asStateFlow()
+
+    private val _isImportingSystemFiles = MutableStateFlow(false)
+    val isImportingSystemFiles: StateFlow<Boolean> = _isImportingSystemFiles.asStateFlow()
+
+    private val _isScanningGames = MutableStateFlow(false)
+    val isScanningGames: StateFlow<Boolean> = _isScanningGames.asStateFlow()
+
     private val _editingTouchLayout = MutableStateFlow<TouchLayoutEntity?>(null)
     val editingTouchLayout: StateFlow<TouchLayoutEntity?> = _editingTouchLayout.asStateFlow()
 
@@ -81,6 +96,15 @@ class KitsuneViewModel(application: Application) : AndroidViewModel(application)
 
     val controllerSettings: StateFlow<ControllerSettings> = repository.controllerSettingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ControllerSettings())
+
+    val prodKeysStatus: StateFlow<ProdKeysStatus> = repository.prodKeysStatusFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ProdKeysStatus())
+
+    val firmwareStatus: StateFlow<FirmwareStatus> = repository.firmwareStatusFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FirmwareStatus())
+
+    val gameFolders: StateFlow<List<String>> = repository.gameFoldersFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val connectedGamepads: StateFlow<List<ConnectedGamepadInfo>> = controllerManager.connectedGamepads
     val pairedBluetoothDevices: StateFlow<List<BluetoothGamepadDevice>> = controllerManager.pairedBluetoothDevices
@@ -126,14 +150,106 @@ class KitsuneViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun launchGame(game: GameEntity) {
+        val needsRetailSystemFiles = game.format == "NSP" || game.format == "XCI" || game.format == "NCA"
+        val ready = prodKeysStatus.value.isInstalled && firmwareStatus.value.isInstalled
+        if (needsRetailSystemFiles && !ready) {
+            _pendingPreflightGame.value = game
+            return
+        }
+        startGameSessionNow(game)
+    }
+
+    fun forceLaunchPendingGame() {
+        val game = _pendingPreflightGame.value ?: return
+        _pendingPreflightGame.value = null
+        startGameSessionNow(game)
+    }
+
+    fun dismissPreflightDialog() {
+        _pendingPreflightGame.value = null
+    }
+
+    private fun startGameSessionNow(game: GameEntity) {
         _activeSessionGame.value = game
         viewModelScope.launch {
+            _sessionRomInspection.value = repository.inspectRomForSession(game)
             repository.markGamePlayed(game.id)
         }
     }
 
     fun closeGameSession() {
         _activeSessionGame.value = null
+        _sessionRomInspection.value = null
+    }
+
+    fun importProdKeys(uri: Uri) {
+        viewModelScope.launch {
+            _isImportingSystemFiles.value = true
+            repository.importProdKeys(uri)
+                .onSuccess { status ->
+                    _events.tryEmit("prod.keys terpasang (${status.totalKeysCount} kunci, FW ${status.estimatedMaxFirmware})")
+                }
+                .onFailure { err ->
+                    _events.tryEmit(err.message ?: "Gagal membaca prod.keys")
+                }
+            _isImportingSystemFiles.value = false
+        }
+    }
+
+    fun importTitleKeys(uri: Uri) {
+        viewModelScope.launch {
+            _isImportingSystemFiles.value = true
+            repository.importTitleKeys(uri, prodKeysStatus.value)
+                .onSuccess { status ->
+                    _events.tryEmit("title.keys terpasang (${status.titleKeysCount} kunci judul)")
+                }
+                .onFailure { err ->
+                    _events.tryEmit(err.message ?: "Gagal membaca title.keys")
+                }
+            _isImportingSystemFiles.value = false
+        }
+    }
+
+    fun clearKeys() {
+        viewModelScope.launch {
+            repository.clearKeys()
+            _events.tryEmit("Berkas kunci enkripsi dihapus")
+        }
+    }
+
+    fun importFirmwareZip(uri: Uri) {
+        viewModelScope.launch {
+            _isImportingSystemFiles.value = true
+            repository.importFirmwareZip(uri)
+                .onSuccess { fw ->
+                    _events.tryEmit("Firmware ${fw.versionLabel} terpasang (${fw.ncaCount} berkas NCA)")
+                }
+                .onFailure { err ->
+                    _events.tryEmit(err.message ?: "Gagal memasang arsip firmware .zip")
+                }
+            _isImportingSystemFiles.value = false
+        }
+    }
+
+    fun importFirmwareFolder(treeUri: Uri) {
+        viewModelScope.launch {
+            _isImportingSystemFiles.value = true
+            repository.importFirmwareFolder(treeUri)
+                .onSuccess { fw ->
+                    _events.tryEmit("Folder Firmware ${fw.versionLabel} terpasang (${fw.ncaCount} NCA)")
+                }
+                .onFailure { err ->
+                    _events.tryEmit(err.message ?: "Gagal membaca folder firmware")
+                }
+            _isImportingSystemFiles.value = false
+        }
+    }
+
+    fun clearFirmware() {
+        viewModelScope.launch {
+            repository.clearFirmware()
+            _events.tryEmit("Data firmware sistem dihapus")
+        }
     }
 
     fun openTouchEditor(layout: TouchLayoutEntity) {
@@ -159,6 +275,7 @@ class KitsuneViewModel(application: Application) : AndroidViewModel(application)
 
     fun importGameUri(uri: Uri) {
         viewModelScope.launch {
+            _isScanningGames.value = true
             repository.importGameFromUri(uri)
                 .onSuccess { imported ->
                     _events.tryEmit("Berhasil menambahkan ${imported.title} (${imported.format})")
@@ -166,6 +283,60 @@ class KitsuneViewModel(application: Application) : AndroidViewModel(application)
                 .onFailure {
                     _events.tryEmit("Gagal membaca berkas ROM dari penyimpanan")
                 }
+            _isScanningGames.value = false
+        }
+    }
+
+    fun scanGameFolder(treeUri: Uri) {
+        viewModelScope.launch {
+            _isScanningGames.value = true
+            repository.scanAndAddGameFolder(treeUri)
+                .onSuccess { addedCount ->
+                    val msg = if (addedCount > 0) {
+                        "Pemindaian selesai: $addedCount game baru ditambahkan & cover diperbarui"
+                    } else {
+                        "Folder dipindai: semua game sudah ada di pustaka"
+                    }
+                    _events.tryEmit(msg)
+                }
+                .onFailure {
+                    _events.tryEmit("Gagal memindai folder game")
+                }
+            _isScanningGames.value = false
+        }
+    }
+
+    fun rescanAllFolders() {
+        viewModelScope.launch {
+            val folders = gameFolders.value
+            if (folders.isEmpty()) {
+                _events.tryEmit("Belum ada folder game terdaftar")
+                return@launch
+            }
+            _isScanningGames.value = true
+            val added = repository.rescanFolders(folders)
+            val covers = repository.refreshMissingCovers()
+            _events.tryEmit("Pindai ulang selesai: $added game baru, $covers cover diambil")
+            _isScanningGames.value = false
+        }
+    }
+
+    fun removeGameFolder(uriString: String) {
+        viewModelScope.launch {
+            repository.removeGameFolder(uriString)
+            _events.tryEmit("Folder dihapus dari daftar pindai")
+        }
+    }
+
+    fun refreshAllCovers() {
+        viewModelScope.launch {
+            _isScanningGames.value = true
+            val updated = repository.refreshMissingCovers()
+            _events.tryEmit(
+                if (updated > 0) "$updated cover game Switch berhasil diambil"
+                else "Semua cover yang tersedia sudah terpasang"
+            )
+            _isScanningGames.value = false
         }
     }
 

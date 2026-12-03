@@ -20,6 +20,9 @@ class KitsuneRepository(
     private val db: KitsuneDatabase,
     private val settingsStore: EmulatorSettingsStore
 ) {
+    private val systemFilesManager = SystemFilesManager(context)
+    private val coverAndScanner = SwitchCoverAndScanner(context)
+
     val gamesFlow: Flow<List<GameEntity>> = db.gameDao().observeAllGames()
     val driversFlow: Flow<List<GpuDriverEntity>> = db.gpuDriverDao().observeAllDrivers()
     val activeDriverFlow: Flow<GpuDriverEntity?> = db.gpuDriverDao().observeActiveDriver()
@@ -27,6 +30,9 @@ class KitsuneRepository(
     val activeTouchLayoutFlow: Flow<TouchLayoutEntity?> = db.touchLayoutDao().observeActiveLayout()
     val videoConfigFlow: Flow<EmulatorVideoConfig> = settingsStore.videoConfigFlow
     val controllerSettingsFlow: Flow<ControllerSettings> = settingsStore.controllerSettingsFlow
+    val prodKeysStatusFlow: Flow<ProdKeysStatus> = settingsStore.prodKeysStatusFlow
+    val firmwareStatusFlow: Flow<FirmwareStatus> = settingsStore.firmwareStatusFlow
+    val gameFoldersFlow: Flow<List<String>> = settingsStore.gameFoldersFlow
 
     suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
         if (db.gameDao().countGames() == 0) {
@@ -96,16 +102,25 @@ class KitsuneRepository(
             }
             val ext = fileName.substringAfterLast('.', "nsp").uppercase(Locale.ROOT)
             val format = when (ext) {
-                "NSP", "XCI", "NRO", "NCA" -> ext
+                "NSP", "XCI", "NRO", "NCA", "NSZ", "XCZ" -> ext
                 else -> "NSP"
             }
-            val cleanTitle = fileName.substringBeforeLast('.')
-                .replace('_', ' ')
-                .replace('-', ' ')
-                .ifBlank { "Imported Title" }
+            val cleanTitle = coverAndScanner.cleanGameTitle(fileName)
+            val titleId = coverAndScanner.extractTitleId(fileName, uri)
+            val inspection = systemFilesManager.inspectRomContainer(uri, format)
+            val coverPath = coverAndScanner.resolveCoverForGame(uri, format, titleId)
+            val compatNote = if (format == "NSP" || format == "XCI" || format == "NSZ" || format == "XCZ") {
+                if (inspection.isContainerValid) {
+                    "${inspection.magicTag} Valid • Membutuhkan prod.keys & Firmware"
+                } else {
+                    "$format Lokal • ${inspection.detailMessage}"
+                }
+            } else {
+                inspection.detailMessage
+            }
             val entity = GameEntity(
                 title = cleanTitle,
-                titleId = "0100" + cleanTitle.hashCode().toUInt().toString(16).uppercase(Locale.ROOT).padStart(12, '0').take(12),
+                titleId = titleId,
                 developer = "Berkas Lokal ($format)",
                 fileUri = uri.toString(),
                 fileName = fileName,
@@ -113,16 +128,147 @@ class KitsuneRepository(
                 fileSizeBytes = fileSize,
                 coverKey = when (format) {
                     "NRO" -> "retro"
-                    "XCI" -> "fantasy"
+                    "XCI", "XCZ" -> "fantasy"
                     else -> "cyber"
                 },
+                coverFilePath = coverPath,
                 isBuiltInHomebrew = false,
-                compatibilityNote = "Siap Dikonfigurasi • $format",
+                compatibilityNote = compatNote,
                 lastPlayedAt = System.currentTimeMillis()
             )
             val id = db.gameDao().insertGame(entity)
             entity.copy(id = id)
         }
+    }
+
+    suspend fun scanAndAddGameFolder(treeUri: Uri): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            settingsStore.addGameFolderUri(treeUri.toString())
+            scanSingleFolderInternal(treeUri)
+        }
+    }
+
+    suspend fun rescanFolders(folderUris: List<String>): Int = withContext(Dispatchers.IO) {
+        var totalAdded = 0
+        folderUris.forEach { raw ->
+            runCatching {
+                totalAdded += scanSingleFolderInternal(Uri.parse(raw))
+            }
+        }
+        totalAdded
+    }
+
+    suspend fun removeGameFolder(uriString: String) {
+        settingsStore.removeGameFolderUri(uriString)
+    }
+
+    suspend fun refreshMissingCovers(): Int = withContext(Dispatchers.IO) {
+        var updatedCount = 0
+        val all = db.gameDao().getAllGamesSnapshot()
+        for (game in all) {
+            if (game.isBuiltInHomebrew) continue
+            val existingOk = game.coverFilePath?.let { java.io.File(it).exists() } == true
+            if (!existingOk) {
+                val parsedUri = game.fileUri?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                val coverPath = coverAndScanner.resolveCoverForGame(parsedUri, game.format, game.titleId)
+                if (coverPath != null) {
+                    db.gameDao().updateGame(game.copy(coverFilePath = coverPath))
+                    updatedCount++
+                }
+            }
+        }
+        updatedCount
+    }
+
+    private suspend fun scanSingleFolderInternal(treeUri: Uri): Int {
+        val found = coverAndScanner.scanFolderForGames(treeUri)
+        var added = 0
+        for (rom in found) {
+            val uriStr = rom.uri.toString()
+            val existing = db.gameDao().getGameByFileUri(uriStr)
+            if (existing != null) {
+                if (existing.coverFilePath == null) {
+                    val coverPath = coverAndScanner.resolveCoverForGame(rom.uri, rom.format, rom.titleId)
+                    if (coverPath != null) {
+                        db.gameDao().updateGame(existing.copy(coverFilePath = coverPath))
+                    }
+                }
+                continue
+            }
+
+            val inspection = systemFilesManager.inspectRomContainer(rom.uri, rom.format)
+            val coverPath = coverAndScanner.resolveCoverForGame(rom.uri, rom.format, rom.titleId)
+            val compatNote = if (rom.format == "NSP" || rom.format == "XCI" || rom.format == "NSZ" || rom.format == "XCZ") {
+                if (inspection.isContainerValid) {
+                    "${inspection.magicTag} Valid • Membutuhkan prod.keys & Firmware"
+                } else {
+                    "${rom.format} Lokal • Siap Dikonfigurasi"
+                }
+            } else {
+                inspection.detailMessage
+            }
+
+            val entity = GameEntity(
+                title = rom.cleanTitle,
+                titleId = rom.titleId,
+                developer = "Folder Switch (${rom.format})",
+                fileUri = uriStr,
+                fileName = rom.fileName,
+                format = rom.format,
+                fileSizeBytes = rom.sizeBytes,
+                coverKey = when (rom.format) {
+                    "NRO" -> "retro"
+                    "XCI", "XCZ" -> "fantasy"
+                    else -> "cyber"
+                },
+                coverFilePath = coverPath,
+                isBuiltInHomebrew = false,
+                compatibilityNote = compatNote,
+                lastPlayedAt = System.currentTimeMillis()
+            )
+            db.gameDao().insertGame(entity)
+            added++
+        }
+        return added
+    }
+
+    suspend fun importProdKeys(uri: Uri): Result<ProdKeysStatus> {
+        return systemFilesManager.importProdKeys(uri).onSuccess { status ->
+            settingsStore.saveProdKeysStatus(status)
+        }
+    }
+
+    suspend fun importTitleKeys(uri: Uri, current: ProdKeysStatus): Result<ProdKeysStatus> {
+        return systemFilesManager.importTitleKeys(uri, current).onSuccess { status ->
+            settingsStore.saveProdKeysStatus(status)
+        }
+    }
+
+    suspend fun clearKeys() {
+        settingsStore.saveProdKeysStatus(systemFilesManager.clearKeys())
+    }
+
+    suspend fun importFirmwareZip(uri: Uri): Result<FirmwareStatus> {
+        return systemFilesManager.importFirmwareZip(uri).onSuccess { status ->
+            settingsStore.saveFirmwareStatus(status)
+        }
+    }
+
+    suspend fun importFirmwareFolder(treeUri: Uri): Result<FirmwareStatus> {
+        return systemFilesManager.importFirmwareFolder(treeUri).onSuccess { status ->
+            settingsStore.saveFirmwareStatus(status)
+        }
+    }
+
+    suspend fun clearFirmware() {
+        settingsStore.saveFirmwareStatus(systemFilesManager.clearFirmware())
+    }
+
+    suspend fun inspectRomForSession(game: GameEntity): RomInspectionResult? {
+        val uriStr = game.fileUri ?: return null
+        return runCatching {
+            systemFilesManager.inspectRomContainer(Uri.parse(uriStr), game.format)
+        }.getOrNull()
     }
 
     suspend fun setActiveDriver(driverId: Long) {

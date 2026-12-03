@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.Icon
@@ -51,6 +52,7 @@ import com.example.ui.screens.EmulatorSessionScreen
 import com.example.ui.screens.GpuDriverScreen
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.ResolutionScreen
+import com.example.ui.screens.SystemScreen
 import com.example.ui.screens.TouchEditorScreen
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.ObsidianBg
@@ -63,6 +65,7 @@ private sealed class NavTab(val route: String, val label: String, val icon: Imag
     data object Controls : NavTab("controls", "Kontrol", Icons.Filled.Gamepad)
     data object GpuDriver : NavTab("gpu_driver", "Driver GPU", Icons.Filled.Memory)
     data object Resolution : NavTab("resolution", "Resolusi", Icons.Filled.AspectRatio)
+    data object System : NavTab("system", "Sistem", Icons.Filled.Key)
 }
 
 class MainActivity : ComponentActivity() {
@@ -104,6 +107,13 @@ private fun KitsuneRoot(viewModel: KitsuneViewModel) {
     val videoConfig by viewModel.videoConfig.collectAsStateWithLifecycle()
     val sessionConfig by viewModel.sessionEffectiveConfig.collectAsStateWithLifecycle()
     val controllerSettings by viewModel.controllerSettings.collectAsStateWithLifecycle()
+    val prodKeysStatus by viewModel.prodKeysStatus.collectAsStateWithLifecycle()
+    val firmwareStatus by viewModel.firmwareStatus.collectAsStateWithLifecycle()
+    val gameFolders by viewModel.gameFolders.collectAsStateWithLifecycle()
+    val isScanningGames by viewModel.isScanningGames.collectAsStateWithLifecycle()
+    val isImportingSystemFiles by viewModel.isImportingSystemFiles.collectAsStateWithLifecycle()
+    val pendingPreflightGame by viewModel.pendingPreflightGame.collectAsStateWithLifecycle()
+    val sessionRomInspection by viewModel.sessionRomInspection.collectAsStateWithLifecycle()
     val gpuInfo by viewModel.gpuHardwareInfo.collectAsStateWithLifecycle()
 
     val connectedGamepads by viewModel.connectedGamepads.collectAsStateWithLifecycle()
@@ -160,6 +170,9 @@ private fun KitsuneRoot(viewModel: KitsuneViewModel) {
             activeDriver = effectiveDriver,
             touchLayout = effectiveLayout,
             videoConfig = sessionConfig,
+            prodKeysStatus = prodKeysStatus,
+            firmwareStatus = firmwareStatus,
+            romInspection = sessionRomInspection,
             connectedGamepads = connectedGamepads,
             autoHideTouchWithGamepad = controllerSettings.autoSwitchToGamepad,
             liveState = liveInputState,
@@ -178,7 +191,7 @@ private fun KitsuneRoot(viewModel: KitsuneViewModel) {
     }
 
     val tabs = remember {
-        listOf(NavTab.Library, NavTab.Controls, NavTab.GpuDriver, NavTab.Resolution)
+        listOf(NavTab.Library, NavTab.Controls, NavTab.GpuDriver, NavTab.Resolution, NavTab.System)
     }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -275,11 +288,33 @@ private fun KitsuneRoot(viewModel: KitsuneViewModel) {
                                 touchLayouts = touchLayouts,
                                 videoConfig = videoConfig,
                                 connectedGamepads = connectedGamepads,
+                                prodKeysStatus = prodKeysStatus,
+                                firmwareStatus = firmwareStatus,
+                                gameFolders = gameFolders,
+                                isScanningGames = isScanningGames,
+                                pendingPreflightGame = pendingPreflightGame,
                                 onLaunchGame = viewModel::launchGame,
                                 onToggleFavorite = viewModel::toggleFavorite,
                                 onDeleteGame = viewModel::deleteGame,
                                 onImportGameUri = viewModel::importGameUri,
-                                onSaveGameOverrides = viewModel::updateGameOverrides
+                                onScanGameFolder = viewModel::scanGameFolder,
+                                onRescanFolders = viewModel::rescanAllFolders,
+                                onRemoveGameFolder = viewModel::removeGameFolder,
+                                onRefreshCovers = viewModel::refreshAllCovers,
+                                onSaveGameOverrides = viewModel::updateGameOverrides,
+                                onOpenSystemTab = {
+                                    navController.navigate(NavTab.System.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                onImportProdKeys = viewModel::importProdKeys,
+                                onImportFirmwareZip = viewModel::importFirmwareZip,
+                                onForceLaunchPending = viewModel::forceLaunchPendingGame,
+                                onDismissPreflight = viewModel::dismissPreflightDialog
                             )
                         }
                         composable(NavTab.Controls.route) {
@@ -351,6 +386,19 @@ private fun KitsuneRoot(viewModel: KitsuneViewModel) {
                                     viewModel.updateVideoToggles(vsync = vsync, frameLimitPercent = limit)
                                 },
                                 onApplyPreset = viewModel::applyPerformancePreset
+                            )
+                        }
+                        composable(NavTab.System.route) {
+                            SystemScreen(
+                                prodKeysStatus = prodKeysStatus,
+                                firmwareStatus = firmwareStatus,
+                                isImporting = isImportingSystemFiles,
+                                onImportProdKeys = viewModel::importProdKeys,
+                                onImportTitleKeys = viewModel::importTitleKeys,
+                                onClearKeys = viewModel::clearKeys,
+                                onImportFirmwareZip = viewModel::importFirmwareZip,
+                                onImportFirmwareFolder = viewModel::importFirmwareFolder,
+                                onClearFirmware = viewModel::clearFirmware
                             )
                         }
                     }

@@ -14,6 +14,7 @@ data class GameEntity(
     val format: String,
     val fileSizeBytes: Long,
     val coverKey: String,
+    val coverFilePath: String? = null,
     val isBuiltInHomebrew: Boolean = false,
     val isFavorite: Boolean = false,
     val compatibilityNote: String = "Playable • 60 FPS",

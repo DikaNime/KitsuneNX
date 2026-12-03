@@ -4,11 +4,13 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.model.TouchControlsSerializer
 
 @Database(
     entities = [GameEntity::class, GpuDriverEntity::class, TouchLayoutEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class KitsuneDatabase : RoomDatabase() {
@@ -20,13 +22,23 @@ abstract class KitsuneDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: KitsuneDatabase? = null
 
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE games ADD COLUMN coverFilePath TEXT")
+            }
+        }
+
         fun getInstance(context: Context): KitsuneDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     KitsuneDatabase::class.java,
                     "kitsune_nx.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .fallbackToDestructiveMigration(dropAllTables = false)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

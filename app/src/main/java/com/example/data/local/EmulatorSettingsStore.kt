@@ -52,6 +52,25 @@ class EmulatorSettingsStore(private val context: Context) {
         val CONTROLLER_RUMBLE = booleanPreferencesKey("controller_rumble")
         val AUTO_SWITCH_GAMEPAD = booleanPreferencesKey("auto_switch_gamepad")
         val BUTTON_MAPPING_JSON = stringPreferencesKey("button_mapping_json")
+
+        val KEYS_INSTALLED = booleanPreferencesKey("keys_installed")
+        val KEYS_FILE_NAME = stringPreferencesKey("keys_file_name")
+        val KEYS_COUNT = intPreferencesKey("keys_count")
+        val KEYS_HEADER = booleanPreferencesKey("keys_header")
+        val KEYS_MAX_MASTER = intPreferencesKey("keys_max_master")
+        val KEYS_EST_FW = stringPreferencesKey("keys_est_fw")
+        val TITLE_KEYS_INSTALLED = booleanPreferencesKey("title_keys_installed")
+        val TITLE_KEYS_COUNT = intPreferencesKey("title_keys_count")
+        val KEYS_INSTALLED_AT = stringPreferencesKey("keys_installed_at")
+
+        val FW_INSTALLED = booleanPreferencesKey("fw_installed")
+        val FW_VERSION = stringPreferencesKey("fw_version")
+        val FW_NCA_COUNT = intPreferencesKey("fw_nca_count")
+        val FW_SIZE_STR = stringPreferencesKey("fw_size_str")
+        val FW_SOURCE_TYPE = stringPreferencesKey("fw_source_type")
+        val FW_SOURCE_URI = stringPreferencesKey("fw_source_uri")
+        val FW_INSTALLED_AT = stringPreferencesKey("fw_installed_at")
+        val GAME_FOLDERS_JSON = stringPreferencesKey("game_folders_json")
     }
 
     val videoConfigFlow: Flow<EmulatorVideoConfig> = context.emulatorDataStore.data.map { prefs ->
@@ -175,6 +194,93 @@ class EmulatorSettingsStore(private val context: Context) {
     suspend fun resetButtonMappings() {
         context.emulatorDataStore.edit { prefs ->
             prefs.remove(Keys.BUTTON_MAPPING_JSON)
+        }
+    }
+
+    val prodKeysStatusFlow: Flow<ProdKeysStatus> = context.emulatorDataStore.data.map { prefs ->
+        ProdKeysStatus(
+            isInstalled = prefs[Keys.KEYS_INSTALLED] ?: false,
+            fileName = prefs[Keys.KEYS_FILE_NAME] ?: "",
+            totalKeysCount = prefs[Keys.KEYS_COUNT] ?: 0,
+            hasHeaderKey = prefs[Keys.KEYS_HEADER] ?: false,
+            highestMasterKeyRev = prefs[Keys.KEYS_MAX_MASTER] ?: -1,
+            estimatedMaxFirmware = prefs[Keys.KEYS_EST_FW] ?: "-",
+            hasTitleKeys = prefs[Keys.TITLE_KEYS_INSTALLED] ?: false,
+            titleKeysCount = prefs[Keys.TITLE_KEYS_COUNT] ?: 0,
+            installedAt = prefs[Keys.KEYS_INSTALLED_AT]?.toLongOrNull() ?: 0L
+        )
+    }
+
+    val firmwareStatusFlow: Flow<FirmwareStatus> = context.emulatorDataStore.data.map { prefs ->
+        FirmwareStatus(
+            isInstalled = prefs[Keys.FW_INSTALLED] ?: false,
+            versionLabel = prefs[Keys.FW_VERSION] ?: "-",
+            ncaCount = prefs[Keys.FW_NCA_COUNT] ?: 0,
+            totalSizeBytes = prefs[Keys.FW_SIZE_STR]?.toLongOrNull() ?: 0L,
+            sourceType = prefs[Keys.FW_SOURCE_TYPE] ?: "",
+            sourceUri = prefs[Keys.FW_SOURCE_URI] ?: "",
+            installedAt = prefs[Keys.FW_INSTALLED_AT]?.toLongOrNull() ?: 0L
+        )
+    }
+
+    suspend fun saveProdKeysStatus(status: ProdKeysStatus) {
+        context.emulatorDataStore.edit { prefs ->
+            prefs[Keys.KEYS_INSTALLED] = status.isInstalled
+            prefs[Keys.KEYS_FILE_NAME] = status.fileName
+            prefs[Keys.KEYS_COUNT] = status.totalKeysCount
+            prefs[Keys.KEYS_HEADER] = status.hasHeaderKey
+            prefs[Keys.KEYS_MAX_MASTER] = status.highestMasterKeyRev
+            prefs[Keys.KEYS_EST_FW] = status.estimatedMaxFirmware
+            prefs[Keys.TITLE_KEYS_INSTALLED] = status.hasTitleKeys
+            prefs[Keys.TITLE_KEYS_COUNT] = status.titleKeysCount
+            prefs[Keys.KEYS_INSTALLED_AT] = status.installedAt.toString()
+        }
+    }
+
+    suspend fun saveFirmwareStatus(status: FirmwareStatus) {
+        context.emulatorDataStore.edit { prefs ->
+            prefs[Keys.FW_INSTALLED] = status.isInstalled
+            prefs[Keys.FW_VERSION] = status.versionLabel
+            prefs[Keys.FW_NCA_COUNT] = status.ncaCount
+            prefs[Keys.FW_SIZE_STR] = status.totalSizeBytes.toString()
+            prefs[Keys.FW_SOURCE_TYPE] = status.sourceType
+            prefs[Keys.FW_SOURCE_URI] = status.sourceUri
+            prefs[Keys.FW_INSTALLED_AT] = status.installedAt.toString()
+        }
+    }
+
+    val gameFoldersFlow: Flow<List<String>> = context.emulatorDataStore.data.map { prefs ->
+        val raw = prefs[Keys.GAME_FOLDERS_JSON] ?: "[]"
+        runCatching {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).map { arr.getString(it) }
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun addGameFolderUri(uriString: String) {
+        context.emulatorDataStore.edit { prefs ->
+            val current = runCatching {
+                val arr = org.json.JSONArray(prefs[Keys.GAME_FOLDERS_JSON] ?: "[]")
+                (0 until arr.length()).map { arr.getString(it) }
+            }.getOrDefault(emptyList()).toMutableList()
+            if (!current.contains(uriString)) {
+                current.add(uriString)
+            }
+            val newArr = org.json.JSONArray()
+            current.forEach { newArr.put(it) }
+            prefs[Keys.GAME_FOLDERS_JSON] = newArr.toString()
+        }
+    }
+
+    suspend fun removeGameFolderUri(uriString: String) {
+        context.emulatorDataStore.edit { prefs ->
+            val current = runCatching {
+                val arr = org.json.JSONArray(prefs[Keys.GAME_FOLDERS_JSON] ?: "[]")
+                (0 until arr.length()).map { arr.getString(it) }
+            }.getOrDefault(emptyList()).filterNot { it == uriString }
+            val newArr = org.json.JSONArray()
+            current.forEach { newArr.put(it) }
+            prefs[Keys.GAME_FOLDERS_JSON] = newArr.toString()
         }
     }
 }

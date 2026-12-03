@@ -25,17 +25,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
+import android.graphics.BitmapFactory
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.ImageSearch
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -54,6 +63,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,19 +71,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.FirmwareStatus
 import com.example.data.local.GameEntity
 import com.example.data.local.GpuDriverEntity
+import com.example.data.local.ProdKeysStatus
 import com.example.data.local.TouchLayoutEntity
 import com.example.data.model.EmulatorVideoConfig
 import com.example.data.model.ResolutionScaleOption
 import com.example.hardware.ConnectedGamepadInfo
+import com.example.ui.theme.AmberWarn
 import com.example.ui.theme.ElevatedAluminum
 import com.example.ui.theme.EmeraldLive
 import com.example.ui.theme.HairlineBorder
@@ -101,11 +118,25 @@ fun LibraryScreen(
     touchLayouts: List<TouchLayoutEntity>,
     videoConfig: EmulatorVideoConfig,
     connectedGamepads: List<ConnectedGamepadInfo>,
+    prodKeysStatus: ProdKeysStatus,
+    firmwareStatus: FirmwareStatus,
+    gameFolders: List<String>,
+    isScanningGames: Boolean,
+    pendingPreflightGame: GameEntity?,
     onLaunchGame: (GameEntity) -> Unit,
     onToggleFavorite: (GameEntity) -> Unit,
     onDeleteGame: (GameEntity) -> Unit,
     onImportGameUri: (Uri) -> Unit,
+    onScanGameFolder: (Uri) -> Unit,
+    onRescanFolders: () -> Unit,
+    onRemoveGameFolder: (String) -> Unit,
+    onRefreshCovers: () -> Unit,
     onSaveGameOverrides: (Long, Long?, Float?, Boolean?, Long?) -> Unit,
+    onOpenSystemTab: () -> Unit,
+    onImportProdKeys: (Uri) -> Unit,
+    onImportFirmwareZip: (Uri) -> Unit,
+    onForceLaunchPending: () -> Unit,
+    onDismissPreflight: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -116,6 +147,21 @@ fun LibraryScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         uri?.let(onImportGameUri)
+    }
+    val folderPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        uri?.let(onScanGameFolder)
+    }
+    val quickKeysPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let(onImportProdKeys)
+    }
+    val quickFirmwarePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let(onImportFirmwareZip)
     }
 
     val filteredGames = remember(games, searchQuery, activeFilter) {
@@ -144,7 +190,98 @@ fun LibraryScreen(
                     activeDriver = activeDriver,
                     videoConfig = videoConfig,
                     gamepadCount = connectedGamepads.size,
-                    onImportClick = { romPicker.launch(arrayOf("*/*")) }
+                    onScanFolderClick = { folderPicker.launch(null) },
+                    onImportFileClick = { romPicker.launch(arrayOf("*/*")) }
+                )
+            }
+
+            if (isScanningGames) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f)),
+                        colors = CardDefaults.cardColors(containerColor = SlateSurface)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = NeonCyan
+                            )
+                            Text(
+                                "Memindai folder ROM & mengambil cover Switch...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NeonCyan
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (gameFolders.isNotEmpty()) {
+                item {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = true,
+                                onClick = onRescanFolders,
+                                leadingIcon = {
+                                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                label = { Text("Pindai Ulang") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = NeonCyan.copy(alpha = 0.18f),
+                                    selectedLabelColor = NeonCyan
+                                ),
+                                modifier = Modifier.testTag("rescan_folders_chip")
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = onRefreshCovers,
+                                leadingIcon = {
+                                    Icon(Icons.Filled.ImageSearch, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                label = { Text("Ambil Cover") },
+                                modifier = Modifier.testTag("refresh_covers_chip")
+                            )
+                        }
+                        items(gameFolders) { folderUriStr ->
+                            val folderName = Uri.decode(folderUriStr)
+                                .substringAfterLast(':')
+                                .substringAfterLast('/')
+                                .ifBlank { "Folder Game" }
+                            FilterChip(
+                                selected = false,
+                                onClick = { onRemoveGameFolder(folderUriStr) },
+                                leadingIcon = {
+                                    Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(15.dp))
+                                },
+                                trailingIcon = {
+                                    Icon(Icons.Filled.Close, contentDescription = "Hapus folder", modifier = Modifier.size(14.dp))
+                                },
+                                label = { Text(folderName) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                SystemReadinessStrip(
+                    prodKeysStatus = prodKeysStatus,
+                    firmwareStatus = firmwareStatus,
+                    onClick = onOpenSystemTab
                 )
             }
 
@@ -208,7 +345,7 @@ fun LibraryScreen(
         }
 
         FloatingActionButton(
-            onClick = { romPicker.launch(arrayOf("*/*")) },
+            onClick = { folderPicker.launch(null) },
             containerColor = NeonCyan,
             contentColor = ObsidianBg,
             modifier = Modifier
@@ -216,7 +353,7 @@ fun LibraryScreen(
                 .padding(16.dp)
                 .testTag("add_rom_fab")
         ) {
-            Icon(Icons.Filled.Add, contentDescription = "Tambah ROM Switch")
+            Icon(Icons.Filled.FolderOpen, contentDescription = "Pindai Folder ROM Switch")
         }
     }
 
@@ -233,6 +370,125 @@ fun LibraryScreen(
             }
         )
     }
+
+    pendingPreflightGame?.let { target ->
+        AlertDialog(
+            onDismissRequest = onDismissPreflight,
+            containerColor = SlateSurface,
+            title = { Text("Sistem Diperlukan untuk ${target.format}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Berkas ${target.title} (${target.format}) memerlukan prod.keys dan Switch Firmware agar dapat didekripsi dengan benar.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    Text(
+                        text = "• prod.keys: ${if (prodKeysStatus.isInstalled) "Terpasang (${prodKeysStatus.totalKeysCount} kunci)" else "Belum dipasang"}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (prodKeysStatus.isInstalled) EmeraldLive else NeonCrimson
+                    )
+                    Text(
+                        text = "• Firmware: ${if (firmwareStatus.isInstalled) "${firmwareStatus.versionLabel} (${firmwareStatus.ncaCount} NCA)" else "Belum dipasang"}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (firmwareStatus.isInstalled) EmeraldLive else NeonCrimson
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { quickKeysPicker.launch(arrayOf("*/*")) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (prodKeysStatus.isInstalled) "Ganti Keys" else "Impor Keys")
+                        }
+                        OutlinedButton(
+                            onClick = { quickFirmwarePicker.launch(arrayOf("*/*")) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (firmwareStatus.isInstalled) "Ganti FW" else "Impor FW")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = onForceLaunchPending,
+                    colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = ObsidianBg)
+                ) {
+                    Text("Jalankan Tetap")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissPreflight) {
+                    Text("Tutup")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SystemReadinessStrip(
+    prodKeysStatus: ProdKeysStatus,
+    firmwareStatus: FirmwareStatus,
+    onClick: () -> Unit
+) {
+    val allReady = prodKeysStatus.isInstalled && firmwareStatus.isInstalled
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(
+            1.dp,
+            if (allReady) EmeraldLive.copy(alpha = 0.55f) else AmberWarn.copy(alpha = 0.55f)
+        ),
+        colors = CardDefaults.cardColors(containerColor = SlateSurface),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("library_system_readiness_strip")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Key,
+                    contentDescription = null,
+                    tint = if (prodKeysStatus.isInstalled) EmeraldLive else AmberWarn,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = if (prodKeysStatus.isInstalled) "Keys (${prodKeysStatus.totalKeysCount})" else "Impor prod.keys",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (prodKeysStatus.isInstalled) EmeraldLive else AmberWarn
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SystemUpdate,
+                    contentDescription = null,
+                    tint = if (firmwareStatus.isInstalled) EmeraldLive else AmberWarn,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = if (firmwareStatus.isInstalled) "FW ${firmwareStatus.ncaCount} NCA" else "Impor Firmware",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (firmwareStatus.isInstalled) EmeraldLive else AmberWarn
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -240,7 +496,8 @@ private fun HeroConsoleBanner(
     activeDriver: GpuDriverEntity?,
     videoConfig: EmulatorVideoConfig,
     gamepadCount: Int,
-    onImportClick: () -> Unit
+    onScanFolderClick: () -> Unit,
+    onImportFileClick: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -333,16 +590,25 @@ private fun HeroConsoleBanner(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onScanFolderClick,
+                        colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = ObsidianBg),
+                        modifier = Modifier.testTag("hero_scan_folder_button")
+                    ) {
+                        Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Pindai Folder", fontWeight = FontWeight.Bold)
+                    }
                     OutlinedButton(
-                        onClick = onImportClick,
+                        onClick = onImportFileClick,
                         border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.7f)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = NeonCyan),
                         modifier = Modifier.testTag("hero_import_rom_button")
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Muat Berkas ROM")
+                        Spacer(Modifier.width(4.dp))
+                        Text("1 File")
                     }
                 }
             }
@@ -390,12 +656,32 @@ private fun GameLibraryCard(
                     .size(width = 92.dp, height = 104.dp)
                     .clip(RoundedCornerShape(12.dp))
             ) {
-                Image(
-                    painter = painterResource(id = coverRes),
-                    contentDescription = game.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
+                val customCoverBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = game.coverFilePath) {
+                    val path = game.coverFilePath
+                    value = if (path != null) {
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                BitmapFactory.decodeFile(path)?.asImageBitmap()
+                            }.getOrNull()
+                        }
+                    } else null
+                }
+
+                if (customCoverBitmap != null) {
+                    Image(
+                        bitmap = customCoverBitmap!!,
+                        contentDescription = game.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(id = coverRes),
+                        contentDescription = game.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 Surface(
                     color = ObsidianBg.copy(alpha = 0.85f),
                     shape = RoundedCornerShape(6.dp),

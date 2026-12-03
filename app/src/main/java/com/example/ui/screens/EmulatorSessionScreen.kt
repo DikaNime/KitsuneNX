@@ -55,8 +55,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.local.FirmwareStatus
 import com.example.data.local.GameEntity
 import com.example.data.local.GpuDriverEntity
+import com.example.data.local.ProdKeysStatus
+import com.example.data.local.RomInspectionResult
 import com.example.data.local.TouchLayoutEntity
 import com.example.data.model.ControlButtonId
 import com.example.data.model.EmulatorVideoConfig
@@ -83,6 +86,9 @@ fun EmulatorSessionScreen(
     activeDriver: GpuDriverEntity?,
     touchLayout: TouchLayoutEntity?,
     videoConfig: EmulatorVideoConfig,
+    prodKeysStatus: ProdKeysStatus,
+    firmwareStatus: FirmwareStatus,
+    romInspection: RomInspectionResult?,
     connectedGamepads: List<ConnectedGamepadInfo>,
     autoHideTouchWithGamepad: Boolean,
     liveState: ControllerLiveState,
@@ -340,6 +346,18 @@ fun EmulatorSessionScreen(
                     }
 
                     Text("Driver: ${activeDriver?.name ?: "System Vulkan"}", style = MaterialTheme.typography.bodySmall, color = NeonCyan)
+                    Text(
+                        text = "Keys: ${if (prodKeysStatus.isInstalled) "${prodKeysStatus.totalKeysCount} kunci" else "Tidak ada"} • FW: ${if (firmwareStatus.isInstalled) firmwareStatus.versionLabel else "Tidak ada"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+                    if (romInspection != null) {
+                        Text(
+                            text = romInspection.detailMessage,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (romInspection.isContainerValid) EmeraldLive else NeonCrimson
+                        )
+                    }
 
                     Text("Skala Resolusi Cepat", style = MaterialTheme.typography.titleSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

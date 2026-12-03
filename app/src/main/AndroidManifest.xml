@@ -15,6 +15,9 @@
         android:usesPermissionFlags="neverForLocation"
         tools:targetApi="s" />
 
+    <!-- Network permission for fetching Switch game cover art by Title ID -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Haptic feedback for responsive touch controls & controller rumble -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
