@@ -33,6 +33,9 @@ interface GameDao {
 
     @Query("DELETE FROM games WHERE id = :id")
     suspend fun deleteGameById(id: Long)
+
+    @Query("DELETE FROM games WHERE isBuiltInHomebrew = 1")
+    suspend fun deleteBuiltInGames()
 }
 
 @Dao

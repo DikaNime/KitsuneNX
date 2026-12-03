@@ -301,6 +301,23 @@ fun EmulatorSessionScreen(
             }
         }
 
+        // Honest Runtime Core Status Notice (non-blocking)
+        Surface(
+            color = ObsidianBg.copy(alpha = 0.78f),
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, HairlineBorder),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            Text(
+                text = "${game.title} • ${romInspection?.detailMessage ?: game.format} • Mode Uji Input/Resolusi (Core natif C++ libyuzu belum tertanam)",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+        }
+
         // Responsive Multi-Touch Switch Overlay
         if (showTouchOverlay) {
             ResponsiveTouchOverlay(

@@ -35,9 +35,7 @@ class KitsuneRepository(
     val gameFoldersFlow: Flow<List<String>> = settingsStore.gameFoldersFlow
 
     suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
-        if (db.gameDao().countGames() == 0) {
-            KitsuneSeedData.initialGames().forEach { db.gameDao().insertGame(it) }
-        }
+        db.gameDao().deleteBuiltInGames()
         if (db.gpuDriverDao().countDrivers() == 0) {
             KitsuneSeedData.initialDrivers().forEach { db.gpuDriverDao().insertDriver(it) }
         }

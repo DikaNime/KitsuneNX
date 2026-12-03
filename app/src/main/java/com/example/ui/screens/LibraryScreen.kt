@@ -327,7 +327,11 @@ fun LibraryScreen(
 
             if (filteredGames.isEmpty()) {
                 item {
-                    EmptyLibraryCard(onAddClick = { romPicker.launch(arrayOf("*/*")) })
+                    EmptyLibraryCard(
+                        hasAnyGames = games.isNotEmpty(),
+                        onScanFolderClick = { folderPicker.launch(null) },
+                        onAddFileClick = { romPicker.launch(arrayOf("*/*")) }
+                    )
                 }
             } else {
                 items(filteredGames, key = { it.id }) { game ->
@@ -804,7 +808,11 @@ private fun GameLibraryCard(
 }
 
 @Composable
-private fun EmptyLibraryCard(onAddClick: () -> Unit) {
+private fun EmptyLibraryCard(
+    hasAnyGames: Boolean,
+    onScanFolderClick: () -> Unit,
+    onAddFileClick: () -> Unit
+) {
     Card(
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, HairlineBorder),
@@ -824,14 +832,31 @@ private fun EmptyLibraryCard(onAddClick: () -> Unit) {
                 tint = NeonCyan,
                 modifier = Modifier.size(44.dp)
             )
-            Text("Tidak ada game yang cocok", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Muat berkas .NSP, .XCI, atau homebrew .NRO langsung dari penyimpanan internal atau kartu SD.",
+                text = if (hasAnyGames) "Tidak ada game yang cocok" else "Pustaka Game Masih Kosong",
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                text = if (hasAnyGames) {
+                    "Ubah kata kunci pencarian atau filter kategori di atas."
+                } else {
+                    "Pindai folder penyimpanan game Switch (.NSP, .XCI, .NRO) untuk memuat daftar game beserta cover-nya secara otomatis."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary
             )
-            Button(onClick = onAddClick) {
-                Text("Pilih Berkas Game")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onScanFolderClick,
+                    colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = ObsidianBg)
+                ) {
+                    Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Pindai Folder", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(onClick = onAddFileClick) {
+                    Text("1 File")
+                }
             }
         }
     }
