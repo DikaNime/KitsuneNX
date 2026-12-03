@@ -1,4 +1,4 @@
-name: Build KitsuneNX APK
+name: Build Ryozu APK
 
 on:
   push:
@@ -46,5 +46,5 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KitsuneNX-debug-apk
+          name: Ryozu-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk

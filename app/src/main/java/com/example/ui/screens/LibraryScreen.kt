@@ -512,7 +512,7 @@ private fun HeroConsoleBanner(
         Box(modifier = Modifier.fillMaxWidth()) {
             Image(
                 painter = painterResource(id = R.drawable.img_console_hero),
-                contentDescription = "KitsuneNX Console Runtime Banner",
+                contentDescription = "Ryozu Console Runtime Banner",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -582,7 +582,7 @@ private fun HeroConsoleBanner(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = "KitsuneNX Studio",
+                    text = "Ryozu Emulator",
                     style = MaterialTheme.typography.headlineMedium,
                     color = Color.White
                 )

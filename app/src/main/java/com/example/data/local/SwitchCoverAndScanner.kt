@@ -239,7 +239,7 @@ class SwitchCoverAndScanner(private val context: Context) {
                     connectTimeout = 5000
                     readTimeout = 6000
                     instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "KitsuneNX-Android/1.0")
+                    setRequestProperty("User-Agent", "Ryozu-Android/1.0")
                 }
                 try {
                     if (conn.responseCode in 200..299) {

@@ -1,5 +1,5 @@
 {
-  "name": "KitsuneNX",
+  "name": "Ryozu",
   "description": "Emulator Nintendo Switch fork Yuzu dengan kustomisasi kontrol layar sentuh responsif, dukungan kontroler Bluetooth nirkabel, manajemen driver GPU, dan pengaturan resolusi fleksibel.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
