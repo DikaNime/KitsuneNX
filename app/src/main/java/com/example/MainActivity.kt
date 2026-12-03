@@ -1,0 +1,361 @@
+package com.example
+
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.MotionEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.example.ui.KitsuneViewModel
+import com.example.ui.screens.ControlsScreen
+import com.example.ui.screens.EmulatorSessionScreen
+import com.example.ui.screens.GpuDriverScreen
+import com.example.ui.screens.LibraryScreen
+import com.example.ui.screens.ResolutionScreen
+import com.example.ui.screens.TouchEditorScreen
+import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.SlateSurface
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.KitsuneNXTheme
+
+private sealed class NavTab(val route: String, val label: String, val icon: ImageVector) {
+    data object Library : NavTab("library", "Pustaka", Icons.Filled.SportsEsports)
+    data object Controls : NavTab("controls", "Kontrol", Icons.Filled.Gamepad)
+    data object GpuDriver : NavTab("gpu_driver", "Driver GPU", Icons.Filled.Memory)
+    data object Resolution : NavTab("resolution", "Resolusi", Icons.Filled.AspectRatio)
+}
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: KitsuneViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            KitsuneNXTheme {
+                KitsuneRoot(viewModel = viewModel)
+            }
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (viewModel.controllerManager.handleKeyEvent(event)) {
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (viewModel.controllerManager.handleMotionEvent(event)) {
+            return true
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
+}
+
+@Composable
+private fun KitsuneRoot(viewModel: KitsuneViewModel) {
+    val games by viewModel.games.collectAsStateWithLifecycle()
+    val drivers by viewModel.drivers.collectAsStateWithLifecycle()
+    val activeDriver by viewModel.activeDriver.collectAsStateWithLifecycle()
+    val touchLayouts by viewModel.touchLayouts.collectAsStateWithLifecycle()
+    val activeTouchLayout by viewModel.activeTouchLayout.collectAsStateWithLifecycle()
+    val videoConfig by viewModel.videoConfig.collectAsStateWithLifecycle()
+    val sessionConfig by viewModel.sessionEffectiveConfig.collectAsStateWithLifecycle()
+    val controllerSettings by viewModel.controllerSettings.collectAsStateWithLifecycle()
+    val gpuInfo by viewModel.gpuHardwareInfo.collectAsStateWithLifecycle()
+
+    val connectedGamepads by viewModel.connectedGamepads.collectAsStateWithLifecycle()
+    val pairedBt by viewModel.pairedBluetoothDevices.collectAsStateWithLifecycle()
+    val discoveredBt by viewModel.discoveredBluetoothDevices.collectAsStateWithLifecycle()
+    val isScanningBt by viewModel.isScanningBluetooth.collectAsStateWithLifecycle()
+    val btEnabled by viewModel.bluetoothEnabled.collectAsStateWithLifecycle()
+    val hasBtPermissions by viewModel.hasBluetoothPermissions.collectAsStateWithLifecycle()
+    val liveInputState by viewModel.liveInputState.collectAsStateWithLifecycle()
+    val capturingButton by viewModel.capturingButton.collectAsStateWithLifecycle()
+
+    val activeSessionGame by viewModel.activeSessionGame.collectAsStateWithLifecycle()
+    val editingTouchLayout by viewModel.editingTouchLayout.collectAsStateWithLifecycle()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    // Full-screen Touch Layout Editor
+    val currentEditingLayout = editingTouchLayout
+    if (currentEditingLayout != null) {
+        TouchEditorScreen(
+            layout = currentEditingLayout,
+            onSave = { updatedControls ->
+                viewModel.saveTouchLayout(
+                    layout = currentEditingLayout,
+                    controls = updatedControls,
+                    globalOpacity = currentEditingLayout.globalOpacity,
+                    globalScale = currentEditingLayout.globalScale,
+                    hapticEnabled = currentEditingLayout.hapticEnabled,
+                    stickDeadzone = currentEditingLayout.stickDeadzone
+                )
+            },
+            onBack = { viewModel.closeTouchEditor() }
+        )
+        return
+    }
+
+    // Full-screen Emulator Session Viewport
+    val currentSessionGame = activeSessionGame
+    if (currentSessionGame != null) {
+        val effectiveDriver = currentSessionGame.customDriverId?.let { id ->
+            drivers.firstOrNull { it.id == id }
+        } ?: activeDriver
+        val effectiveLayout = currentSessionGame.customLayoutId?.let { id ->
+            touchLayouts.firstOrNull { it.id == id }
+        } ?: activeTouchLayout
+
+        EmulatorSessionScreen(
+            game = currentSessionGame,
+            activeDriver = effectiveDriver,
+            touchLayout = effectiveLayout,
+            videoConfig = sessionConfig,
+            connectedGamepads = connectedGamepads,
+            autoHideTouchWithGamepad = controllerSettings.autoSwitchToGamepad,
+            liveState = liveInputState,
+            onVirtualStickMove = { isLeft, x, y ->
+                if (isLeft) viewModel.controllerManager.updateVirtualInput(leftStickX = x, leftStickY = y)
+                else viewModel.controllerManager.updateVirtualInput(rightStickX = x, rightStickY = y)
+            },
+            onVirtualButtonChange = { btn, down ->
+                viewModel.controllerManager.updateVirtualInput(buttonPressed = btn to down)
+            },
+            onChangeScale = viewModel::setResolutionScale,
+            onToggleDocked = viewModel::setDockedMode,
+            onExitSession = viewModel::closeGameSession
+        )
+        return
+    }
+
+    val tabs = remember {
+        listOf(NavTab.Library, NavTab.Controls, NavTab.GpuDriver, NavTab.Resolution)
+    }
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentDest = backStackEntry?.destination
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 600.dp
+
+        Scaffold(
+            containerColor = ObsidianBg,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar(
+                        containerColor = SlateSurface
+                    ) {
+                        tabs.forEach { tab ->
+                            val selected = currentDest?.hierarchy?.any { it.route == tab.route } == true
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    navController.navigate(tab.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = NeonCyan,
+                                    selectedTextColor = NeonCyan,
+                                    indicatorColor = NeonCyan.copy(alpha = 0.16f),
+                                    unselectedIconColor = TextSecondary,
+                                    unselectedTextColor = TextSecondary
+                                ),
+                                modifier = Modifier.testTag("nav_${tab.route}")
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useRail) {
+                    NavigationRail(
+                        containerColor = SlateSurface
+                    ) {
+                        tabs.forEach { tab ->
+                            val selected = currentDest?.hierarchy?.any { it.route == tab.route } == true
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = {
+                                    navController.navigate(tab.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = NeonCyan,
+                                    selectedTextColor = NeonCyan,
+                                    indicatorColor = NeonCyan.copy(alpha = 0.16f),
+                                    unselectedIconColor = TextSecondary,
+                                    unselectedTextColor = TextSecondary
+                                ),
+                                modifier = Modifier.testTag("rail_${tab.route}")
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f)) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = NavTab.Library.route
+                    ) {
+                        composable(NavTab.Library.route) {
+                            LibraryScreen(
+                                games = games,
+                                drivers = drivers,
+                                activeDriver = activeDriver,
+                                touchLayouts = touchLayouts,
+                                videoConfig = videoConfig,
+                                connectedGamepads = connectedGamepads,
+                                onLaunchGame = viewModel::launchGame,
+                                onToggleFavorite = viewModel::toggleFavorite,
+                                onDeleteGame = viewModel::deleteGame,
+                                onImportGameUri = viewModel::importGameUri,
+                                onSaveGameOverrides = viewModel::updateGameOverrides
+                            )
+                        }
+                        composable(NavTab.Controls.route) {
+                            ControlsScreen(
+                                touchLayouts = touchLayouts,
+                                activeTouchLayout = activeTouchLayout,
+                                controllerSettings = controllerSettings,
+                                connectedGamepads = connectedGamepads,
+                                pairedBluetoothDevices = pairedBt,
+                                discoveredBluetoothDevices = discoveredBt,
+                                isScanningBluetooth = isScanningBt,
+                                bluetoothEnabled = btEnabled,
+                                hasBluetoothPermissions = hasBtPermissions,
+                                requiredBluetoothPermissions = viewModel.controllerManager.requiredBluetoothPermissions(),
+                                liveInputState = liveInputState,
+                                capturingButton = capturingButton,
+                                onSelectTouchLayout = viewModel::setActiveTouchLayout,
+                                onOpenTouchEditor = viewModel::openTouchEditor,
+                                onCreateTouchLayout = viewModel::createNewTouchLayout,
+                                onDeleteTouchLayout = viewModel::deleteTouchLayout,
+                                onUpdateLayoutParams = { layout, op, sc, hap, dz ->
+                                    viewModel.saveTouchLayout(
+                                        layout = layout,
+                                        controls = com.example.data.model.TouchControlsSerializer.fromJson(layout.controlsJson),
+                                        globalOpacity = op,
+                                        globalScale = sc,
+                                        hapticEnabled = hap,
+                                        stickDeadzone = dz
+                                    )
+                                },
+                                onPermissionsResult = viewModel::refreshBluetoothState,
+                                onStartBluetoothScan = viewModel::startBluetoothScan,
+                                onStopBluetoothScan = viewModel::stopBluetoothScan,
+                                onSelectPreferredBt = viewModel::selectPreferredBluetoothDevice,
+                                onUpdateControllerPrefs = viewModel::updateControllerPrefs,
+                                onStartButtonRemap = viewModel::startButtonRemapCapture,
+                                onCancelButtonRemap = viewModel::cancelButtonRemapCapture,
+                                onResetButtonMappings = viewModel::resetButtonMappings
+                            )
+                        }
+                        composable(NavTab.GpuDriver.route) {
+                            GpuDriverScreen(
+                                gpuInfo = gpuInfo,
+                                drivers = drivers,
+                                videoConfig = videoConfig,
+                                onSelectDriver = viewModel::setActiveDriver,
+                                onImportDriverZip = viewModel::importGpuDriverZip,
+                                onDeleteCustomDriver = viewModel::deleteCustomDriver,
+                                onUpdateVideoToggles = { async, disk, nce, hud ->
+                                    viewModel.updateVideoToggles(
+                                        asyncShaders = async,
+                                        diskShaderCache = disk,
+                                        nceEnabled = nce,
+                                        showFpsHud = hud
+                                    )
+                                }
+                            )
+                        }
+                        composable(NavTab.Resolution.route) {
+                            ResolutionScreen(
+                                videoConfig = videoConfig,
+                                onSelectScale = viewModel::setResolutionScale,
+                                onToggleDocked = viewModel::setDockedMode,
+                                onSelectFilter = viewModel::setScalingFilter,
+                                onFsrSharpnessChange = viewModel::setFsrSharpness,
+                                onSelectAspectRatio = viewModel::setAspectRatio,
+                                onSelectAntiAliasing = viewModel::setAntiAliasing,
+                                onUpdateVsyncAndLimit = { vsync, limit ->
+                                    viewModel.updateVideoToggles(vsync = vsync, frameLimitPercent = limit)
+                                },
+                                onApplyPreset = viewModel::applyPerformancePreset
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
