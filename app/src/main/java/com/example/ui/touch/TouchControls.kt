@@ -335,7 +335,7 @@ fun TouchLayoutEditorCanvas(
             for (c in 1 until cols) {
                 val x = size.width * c / cols
                 drawLine(
-                    color = Color(0xFF1F2738),
+                    color = Color(0xFF222222),
                     start = Offset(x, 0f),
                     end = Offset(x, size.height),
                     strokeWidth = if (c == cols / 2) 2f else 1f
@@ -344,7 +344,7 @@ fun TouchLayoutEditorCanvas(
             for (r in 1 until rows) {
                 val y = size.height * r / rows
                 drawLine(
-                    color = Color(0xFF1F2738),
+                    color = Color(0xFF222222),
                     start = Offset(0f, y),
                     end = Offset(size.width, y),
                     strokeWidth = if (r == rows / 2) 2f else 1f
@@ -357,7 +357,7 @@ fun TouchLayoutEditorCanvas(
             val leftPx = (spec.xRatio * widthPx - sizePx / 2f).coerceIn(0f, (widthPx - sizePx).coerceAtLeast(0f))
             val topPx = (spec.yRatio * heightPx - sizePx / 2f).coerceIn(0f, (heightPx - sizePx).coerceAtLeast(0f))
             val isSelected = spec.id == selectedId
-            val accent = if (isSelected) Color(0xFFFFB300) else if (spec.visible) NeonCyan else Color(0xFF5A657D)
+            val accent = if (isSelected) Color.White else if (spec.visible) Color(0xFFBDBDBD) else Color(0xFF555555)
 
             Box(
                 modifier = Modifier

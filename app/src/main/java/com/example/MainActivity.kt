@@ -9,17 +9,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.Gamepad
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -31,11 +30,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -46,26 +49,22 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.data.model.TouchControlsSerializer
 import com.example.ui.KitsuneViewModel
-import com.example.ui.screens.ControlsScreen
 import com.example.ui.screens.EmulatorSessionScreen
-import com.example.ui.screens.GpuDriverScreen
 import com.example.ui.screens.LibraryScreen
-import com.example.ui.screens.ResolutionScreen
-import com.example.ui.screens.SystemScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SettingsSection
 import com.example.ui.screens.TouchEditorScreen
-import com.example.ui.theme.NeonCyan
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.SlateSurface
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.KitsuneNXTheme
+import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.SurfaceHighlight
+import com.example.ui.theme.TextMuted
 
 private sealed class NavTab(val route: String, val label: String, val icon: ImageVector) {
     data object Library : NavTab("library", "Pustaka", Icons.Filled.SportsEsports)
-    data object Controls : NavTab("controls", "Kontrol", Icons.Filled.Gamepad)
-    data object GpuDriver : NavTab("gpu_driver", "Driver GPU", Icons.Filled.Memory)
-    data object Resolution : NavTab("resolution", "Resolusi", Icons.Filled.AspectRatio)
-    data object System : NavTab("system", "Sistem", Icons.Filled.Key)
+    data object Settings : NavTab("settings", "Pengaturan", Icons.Filled.Settings)
 }
 
 class MainActivity : ComponentActivity() {
@@ -127,6 +126,7 @@ private fun KitsuneRoot(viewModel: KitsuneViewModel) {
 
     val activeSessionGame by viewModel.activeSessionGame.collectAsStateWithLifecycle()
     val editingTouchLayout by viewModel.editingTouchLayout.collectAsStateWithLifecycle()
+    var activeSettingsSection by remember { mutableStateOf<SettingsSection?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
@@ -190,9 +190,7 @@ private fun KitsuneRoot(viewModel: KitsuneViewModel) {
         return
     }
 
-    val tabs = remember {
-        listOf(NavTab.Library, NavTab.Controls, NavTab.GpuDriver, NavTab.Resolution, NavTab.System)
-    }
+    val tabs = remember { listOf(NavTab.Library, NavTab.Settings) }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDest = backStackEntry?.destination
@@ -206,33 +204,37 @@ private fun KitsuneRoot(viewModel: KitsuneViewModel) {
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 if (!useRail) {
-                    NavigationBar(
-                        containerColor = SlateSurface
-                    ) {
-                        tabs.forEach { tab ->
-                            val selected = currentDest?.hierarchy?.any { it.route == tab.route } == true
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    navController.navigate(tab.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
+                    Column {
+                        HorizontalDivider(color = HairlineBorder)
+                        NavigationBar(containerColor = ObsidianBg) {
+                            tabs.forEach { tab ->
+                                val selected = currentDest?.hierarchy?.any { it.route == tab.route } == true
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = {
+                                        if (tab == NavTab.Settings && selected) {
+                                            activeSettingsSection = null
                                         }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                label = { Text(tab.label) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = NeonCyan,
-                                    selectedTextColor = NeonCyan,
-                                    indicatorColor = NeonCyan.copy(alpha = 0.16f),
-                                    unselectedIconColor = TextSecondary,
-                                    unselectedTextColor = TextSecondary
-                                ),
-                                modifier = Modifier.testTag("nav_${tab.route}")
-                            )
+                                        navController.navigate(tab.route) {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    },
+                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                    label = { Text(tab.label) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = Color.White,
+                                        selectedTextColor = Color.White,
+                                        indicatorColor = SurfaceHighlight,
+                                        unselectedIconColor = TextMuted,
+                                        unselectedTextColor = TextMuted
+                                    ),
+                                    modifier = Modifier.testTag("nav_${tab.route}")
+                                )
+                            }
                         }
                     }
                 }
@@ -244,14 +246,15 @@ private fun KitsuneRoot(viewModel: KitsuneViewModel) {
                     .padding(innerPadding)
             ) {
                 if (useRail) {
-                    NavigationRail(
-                        containerColor = SlateSurface
-                    ) {
+                    NavigationRail(containerColor = ObsidianBg) {
                         tabs.forEach { tab ->
                             val selected = currentDest?.hierarchy?.any { it.route == tab.route } == true
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = {
+                                    if (tab == NavTab.Settings && selected) {
+                                        activeSettingsSection = null
+                                    }
                                     navController.navigate(tab.route) {
                                         popUpTo(navController.graph.findStartDestination().id) {
                                             saveState = true
@@ -263,16 +266,17 @@ private fun KitsuneRoot(viewModel: KitsuneViewModel) {
                                 icon = { Icon(tab.icon, contentDescription = tab.label) },
                                 label = { Text(tab.label) },
                                 colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = NeonCyan,
-                                    selectedTextColor = NeonCyan,
-                                    indicatorColor = NeonCyan.copy(alpha = 0.16f),
-                                    unselectedIconColor = TextSecondary,
-                                    unselectedTextColor = TextSecondary
+                                    selectedIconColor = Color.White,
+                                    selectedTextColor = Color.White,
+                                    indicatorColor = SurfaceHighlight,
+                                    unselectedIconColor = TextMuted,
+                                    unselectedTextColor = TextMuted
                                 ),
                                 modifier = Modifier.testTag("rail_${tab.route}")
                             )
                         }
                     }
+                    VerticalDivider(color = HairlineBorder)
                 }
 
                 Box(modifier = Modifier.weight(1f)) {
@@ -303,7 +307,8 @@ private fun KitsuneRoot(viewModel: KitsuneViewModel) {
                                 onRefreshCovers = viewModel::refreshAllCovers,
                                 onSaveGameOverrides = viewModel::updateGameOverrides,
                                 onOpenSystemTab = {
-                                    navController.navigate(NavTab.System.route) {
+                                    activeSettingsSection = SettingsSection.SYSTEM
+                                    navController.navigate(NavTab.Settings.route) {
                                         popUpTo(navController.graph.findStartDestination().id) {
                                             saveState = true
                                         }
@@ -317,8 +322,10 @@ private fun KitsuneRoot(viewModel: KitsuneViewModel) {
                                 onDismissPreflight = viewModel::dismissPreflightDialog
                             )
                         }
-                        composable(NavTab.Controls.route) {
-                            ControlsScreen(
+                        composable(NavTab.Settings.route) {
+                            SettingsScreen(
+                                activeSection = activeSettingsSection,
+                                onSelectSection = { activeSettingsSection = it },
                                 touchLayouts = touchLayouts,
                                 activeTouchLayout = activeTouchLayout,
                                 controllerSettings = controllerSettings,
@@ -338,7 +345,7 @@ private fun KitsuneRoot(viewModel: KitsuneViewModel) {
                                 onUpdateLayoutParams = { layout, op, sc, hap, dz ->
                                     viewModel.saveTouchLayout(
                                         layout = layout,
-                                        controls = com.example.data.model.TouchControlsSerializer.fromJson(layout.controlsJson),
+                                        controls = TouchControlsSerializer.fromJson(layout.controlsJson),
                                         globalOpacity = op,
                                         globalScale = sc,
                                         hapticEnabled = hap,
@@ -352,47 +359,34 @@ private fun KitsuneRoot(viewModel: KitsuneViewModel) {
                                 onUpdateControllerPrefs = viewModel::updateControllerPrefs,
                                 onStartButtonRemap = viewModel::startButtonRemapCapture,
                                 onCancelButtonRemap = viewModel::cancelButtonRemapCapture,
-                                onResetButtonMappings = viewModel::resetButtonMappings
-                            )
-                        }
-                        composable(NavTab.GpuDriver.route) {
-                            GpuDriverScreen(
+                                onResetButtonMappings = viewModel::resetButtonMappings,
                                 gpuInfo = gpuInfo,
                                 drivers = drivers,
+                                activeDriver = activeDriver,
                                 videoConfig = videoConfig,
                                 onSelectDriver = viewModel::setActiveDriver,
                                 onImportDriverZip = viewModel::importGpuDriverZip,
                                 onDeleteCustomDriver = viewModel::deleteCustomDriver,
-                                onUpdateVideoToggles = { async, disk, nce, hud ->
+                                onUpdateVideoToggles = { async, disk, nce, hud, vsync, limit ->
                                     viewModel.updateVideoToggles(
                                         asyncShaders = async,
                                         diskShaderCache = disk,
                                         nceEnabled = nce,
-                                        showFpsHud = hud
+                                        showFpsHud = hud,
+                                        vsync = vsync,
+                                        frameLimitPercent = limit
                                     )
-                                }
-                            )
-                        }
-                        composable(NavTab.Resolution.route) {
-                            ResolutionScreen(
-                                videoConfig = videoConfig,
+                                },
                                 onSelectScale = viewModel::setResolutionScale,
                                 onToggleDocked = viewModel::setDockedMode,
                                 onSelectFilter = viewModel::setScalingFilter,
                                 onFsrSharpnessChange = viewModel::setFsrSharpness,
                                 onSelectAspectRatio = viewModel::setAspectRatio,
                                 onSelectAntiAliasing = viewModel::setAntiAliasing,
-                                onUpdateVsyncAndLimit = { vsync, limit ->
-                                    viewModel.updateVideoToggles(vsync = vsync, frameLimitPercent = limit)
-                                },
-                                onApplyPreset = viewModel::applyPerformancePreset
-                            )
-                        }
-                        composable(NavTab.System.route) {
-                            SystemScreen(
+                                onApplyPreset = viewModel::applyPerformancePreset,
                                 prodKeysStatus = prodKeysStatus,
                                 firmwareStatus = firmwareStatus,
-                                isImporting = isImportingSystemFiles,
+                                isImportingSystemFiles = isImportingSystemFiles,
                                 onImportProdKeys = viewModel::importProdKeys,
                                 onImportTitleKeys = viewModel::importTitleKeys,
                                 onClearKeys = viewModel::clearKeys,

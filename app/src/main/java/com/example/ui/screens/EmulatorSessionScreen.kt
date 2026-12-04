@@ -154,8 +154,8 @@ fun EmulatorSessionScreen(
     ) {
         // Real-time Interactive Shader/Homebrew Viewport
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val bgTop = if (isColorShift) Color(0xFF1A0D2E) else Color(0xFF070C16)
-            val bgBottom = if (isActionBoost) Color(0xFF092338) else Color(0xFF0B111C)
+            val bgTop = if (isColorShift) Color(0xFF181818) else Color(0xFF000000)
+            val bgBottom = if (isActionBoost) Color(0xFF242424) else Color(0xFF0A0A0A)
             drawRect(
                 brush = Brush.verticalGradient(listOf(bgTop, bgBottom))
             )
@@ -405,7 +405,7 @@ fun EmulatorSessionScreen(
 
                     Button(
                         onClick = onExitSession,
-                        colors = ButtonDefaults.buttonColors(containerColor = NeonCrimson, contentColor = Color.White),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = ObsidianBg),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("session_exit_button")

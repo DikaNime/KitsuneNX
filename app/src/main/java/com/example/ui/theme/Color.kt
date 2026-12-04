@@ -2,24 +2,24 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Tactile Handheld Console Dark Palette
-val ObsidianBg = Color(0xFF0B0D12)
-val SlateSurface = Color(0xFF131722)
-val ElevatedAluminum = Color(0xFF1A202E)
-val SurfaceHighlight = Color(0xFF232B3D)
-val HairlineBorder = Color(0xFF2C364D)
+// Minimalist Monochrome Black & White Palette
+val ObsidianBg = Color(0xFF000000)
+val SlateSurface = Color(0xFF0E0E0E)
+val ElevatedAluminum = Color(0xFF181818)
+val SurfaceHighlight = Color(0xFF242424)
+val HairlineBorder = Color(0xFF2C2C2C)
 
-// Signature Switch Joy-Con Neon Accents
-val NeonCyan = Color(0xFF00D4FF)
-val NeonCyanDim = Color(0xFF004E66)
-val NeonCrimson = Color(0xFFFF3B5C)
-val NeonCrimsonDim = Color(0xFF5C1524)
+// High-Contrast Monochrome Accents
+val NeonCyan = Color(0xFFFFFFFF)
+val NeonCyanDim = Color(0xFF262626)
+val NeonCrimson = Color(0xFFB8B8B8)
+val NeonCrimsonDim = Color(0xFF222222)
 
-// Telemetry & Status Tokens
-val EmeraldLive = Color(0xFF00E676)
-val AmberWarn = Color(0xFFFFB300)
-val VioletShader = Color(0xFFA27BFF)
+// Neutral Status Tokens
+val EmeraldLive = Color(0xFFFFFFFF)
+val AmberWarn = Color(0xFFD0D0D0)
+val VioletShader = Color(0xFFE0E0E0)
 
-val TextPrimary = Color(0xFFF3F6FC)
-val TextSecondary = Color(0xFFA0AEC6)
-val TextMuted = Color(0xFF6B7994)
+val TextPrimary = Color(0xFFFFFFFF)
+val TextSecondary = Color(0xFFA3A3A3)
+val TextMuted = Color(0xFF6B6B6B)

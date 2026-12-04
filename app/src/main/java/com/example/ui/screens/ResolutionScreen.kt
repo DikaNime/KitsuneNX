@@ -151,7 +151,7 @@ fun ResolutionScreen(
 
                             drawRect(
                                 brush = Brush.linearGradient(
-                                    colors = listOf(Color(0xFF0E1D30), Color(0xFF1A1026)),
+                                    colors = listOf(Color(0xFF0A0A0A), Color(0xFF1A1A1A)),
                                     start = Offset(left, top),
                                     end = Offset(left + frameW, top + frameH)
                                 ),

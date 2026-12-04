@@ -239,8 +239,9 @@ fun LibraryScreen(
                                 },
                                 label = { Text("Pindai Ulang") },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = NeonCyan.copy(alpha = 0.18f),
-                                    selectedLabelColor = NeonCyan
+                                    selectedContainerColor = Color.White,
+                                    selectedLabelColor = ObsidianBg,
+                                    selectedLeadingIconColor = ObsidianBg
                                 ),
                                 modifier = Modifier.testTag("rescan_folders_chip")
                             )
@@ -314,8 +315,8 @@ fun LibraryScreen(
                             onClick = { activeFilter = filter },
                             label = { Text(filter.label) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = NeonCyan.copy(alpha = 0.2f),
-                                selectedLabelColor = NeonCyan,
+                                selectedContainerColor = Color.White,
+                                selectedLabelColor = ObsidianBg,
                                 containerColor = SlateSurface,
                                 labelColor = TextSecondary
                             ),
@@ -504,116 +505,79 @@ private fun HeroConsoleBanner(
     onImportFileClick: () -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, HairlineBorder),
         colors = CardDefaults.cardColors(containerColor = SlateSurface),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Image(
-                painter = painterResource(id = R.drawable.img_console_hero),
-                contentDescription = "Ryozu Console Runtime Banner",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(172.dp)
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                ObsidianBg.copy(alpha = 0.28f),
-                                ObsidianBg.copy(alpha = 0.88f),
-                                SlateSurface
-                            )
-                        )
-                    )
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        color = NeonCyan.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.5f))
-                    ) {
-                        Text(
-                            text = "YUZU FORK • NCE ENGINE",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = NeonCyan,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                    Surface(
-                        color = if (gamepadCount > 0) EmeraldLive.copy(alpha = 0.16f) else ElevatedAluminum.copy(alpha = 0.85f),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.SportsEsports,
-                                contentDescription = null,
-                                tint = if (gamepadCount > 0) EmeraldLive else TextSecondary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = if (gamepadCount > 0) "$gamepadCount BT Aktif" else "Sentuh Aktif",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (gamepadCount > 0) EmeraldLive else TextSecondary
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
                 Text(
                     text = "Ryozu Emulator",
                     style = MaterialTheme.typography.headlineMedium,
                     color = Color.White
                 )
-                Text(
-                    text = "Driver: ${activeDriver?.name ?: "System Vulkan"} • ${videoConfig.resolutionScale.resolutionText(videoConfig.dockedMode)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Surface(
+                    color = ElevatedAluminum,
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, HairlineBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SportsEsports,
+                            contentDescription = null,
+                            tint = if (gamepadCount > 0) Color.White else TextSecondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = if (gamepadCount > 0) "$gamepadCount Gamepad" else "Sentuh",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (gamepadCount > 0) Color.White else TextSecondary
+                        )
+                    }
+                }
+            }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = onScanFolderClick,
-                        colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = ObsidianBg),
-                        modifier = Modifier.testTag("hero_scan_folder_button")
-                    ) {
-                        Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Pindai Folder", fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(
-                        onClick = onImportFileClick,
-                        border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.7f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = NeonCyan),
-                        modifier = Modifier.testTag("hero_import_rom_button")
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("1 File")
-                    }
+            Text(
+                text = "${activeDriver?.name ?: "System Vulkan"} • ${videoConfig.resolutionScale.resolutionText(videoConfig.dockedMode)}",
+                style = MaterialTheme.typography.labelMedium,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onScanFolderClick,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = ObsidianBg),
+                    modifier = Modifier.testTag("hero_scan_folder_button")
+                ) {
+                    Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Pindai Folder", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = onImportFileClick,
+                    border = BorderStroke(1.dp, HairlineBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                    modifier = Modifier.testTag("hero_import_rom_button")
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("1 File")
                 }
             }
         }
@@ -630,18 +594,13 @@ private fun GameLibraryCard(
     onOpenConfig: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val coverRes = when (game.coverKey) {
-        "fantasy" -> R.drawable.img_cover_fantasy
-        "retro" -> R.drawable.img_cover_retro
-        else -> R.drawable.img_cover_cyber
-    }
     val customDriver = drivers.firstOrNull { it.id == game.customDriverId }
     val effScale = game.customResolutionMultiplier?.let { ResolutionScaleOption.fromMultiplier(it) }
         ?: videoConfig.resolutionScale
     val effDocked = game.customDockedMode ?: videoConfig.dockedMode
 
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, HairlineBorder),
         colors = CardDefaults.cardColors(containerColor = SlateSurface),
         modifier = Modifier
@@ -657,8 +616,10 @@ private fun GameLibraryCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(width = 92.dp, height = 104.dp)
+                    .size(width = 88.dp, height = 96.dp)
                     .clip(RoundedCornerShape(12.dp))
+                    .background(ElevatedAluminum),
+                contentAlignment = Alignment.Center
             ) {
                 val customCoverBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = game.coverFilePath) {
                     val path = game.coverFilePath
@@ -679,25 +640,11 @@ private fun GameLibraryCard(
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    Image(
-                        painter = painterResource(id = coverRes),
+                    Icon(
+                        imageVector = Icons.Filled.SportsEsports,
                         contentDescription = game.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                Surface(
-                    color = ObsidianBg.copy(alpha = 0.85f),
-                    shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                ) {
-                    Text(
-                        text = game.format,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = NeonCyan,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        tint = TextSecondary,
+                        modifier = Modifier.size(36.dp)
                     )
                 }
             }
@@ -727,14 +674,14 @@ private fun GameLibraryCard(
                         Icon(
                             imageVector = if (game.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                             contentDescription = "Favorit",
-                            tint = if (game.isFavorite) NeonCrimson else TextMuted,
+                            tint = if (game.isFavorite) Color.White else TextMuted,
                             modifier = Modifier.size(18.dp)
                         )
                     }
                 }
 
                 Text(
-                    text = "${game.titleId} • ${formatSize(game.fileSizeBytes)}",
+                    text = "${game.format} • ${game.titleId} • ${formatSize(game.fileSizeBytes)}",
                     fontFamily = JetBrainsMonoFontFamily,
                     style = MaterialTheme.typography.labelSmall,
                     color = TextMuted
